@@ -1,16 +1,18 @@
 # IntraFlow
 
-IntraFlow is an infrastructure management and real-time observability platform for Docker environments. It integrates **Configuration Management (Ansible & Puppet)**, **Infrastructure as Code (Terraform)**, a containerized **Nginx** web tier, and an **Express.js API** engine to deliver sub-second container telemetry, workload orchestration, and automated network self-healing.
+IntraFlow is an infrastructure management, container orchestration, and real-time observability platform for Docker environments. It integrates **Configuration Management (Ansible & Puppet)**, **Infrastructure as Code (Terraform)**, a containerized **Nginx** web tier, and an **Express.js API** engine to deliver sub-second container telemetry, workload orchestration, interactive in-browser shell execution, automated network self-healing, and storage garbage collection.
 
-## Features
+## Core Features
 
-- **Configuration Management**: Automated host preparation and multi-node orchestration via Ansible playbooks and Puppet manifests.
+- **One-Click Workload Deployment Wizard**: Launch containers directly from the UI with auto-filled presets (Redis, Nginx, PostgreSQL, Alpine) or custom images, port forwarding, and environment variables.
+- **In-Browser Shell Exec Console**: Execute live shell commands (`env`, `df -h`, `cat /etc/os-release`, `ps aux`, `ls -la`) inside running containers with instant terminal output.
+- **Docker Storage & Disk Reclaim Engine**: Real-time breakdown of disk usage across Images, Containers, Volumes, and Build Cache with 1-click `docker system prune` space recovery.
+- **Automated Network Self-Healing**: Rescues orphaned containers stuck on missing overlay or Swarm networks by automatically attaching host bridge drivers.
+- **Infrastructure Audit Exporter**: Export complete diagnostic JSON snapshots of host specs, container states, and telemetry for auditing or post-mortems.
+- **Configuration Management Suite**: Automated host preparation and multi-node orchestration via Ansible playbooks and Puppet manifests.
 - **Infrastructure as Code (IaC)**: Declarative Nginx web tier lifecycle management with Terraform.
-- **Live Telemetry & Workload Metrics**: Real-time CPU, RAM, Network I/O, Block I/O, and PID metrics straight from Docker cgroups.
-- **Container Lifecycle Controls**: Start, Stop, and Restart containers directly from a modern web dashboard.
-- **Automated Network Self-Healing**: Rescues orphaned containers stuck on missing overlay or Swarm networks.
+- **Live Telemetry & Gauges**: Real-time CPU, RAM, Network I/O, Block I/O, and PID metrics straight from Docker cgroups with historical sparkline curves.
 - **Integrated Terminal Logs**: Live stdout/stderr streaming with timestamps and 1-click clipboard copy.
-- **Full JSON Inspection**: Detailed container configuration and environment variable inspection.
 
 ## Architecture & DevOps Pipeline
 
@@ -77,14 +79,19 @@ Open [http://localhost:8080](http://localhost:8080) in your web browser.
 | :--- | :--- | :--- |
 | `/api/health` | `GET` | API availability and uptime |
 | `/api/system/info` | `GET` | Docker host hardware specs & daemon versions |
+| `/api/system/disk-usage` | `GET` | Breakdown of storage used by images, containers, and build cache |
+| `/api/system/prune` | `POST` | Reclaim disk space by pruning unused Docker resources |
 | `/api/system/config-management` | `GET` | Status of Ansible playbooks and Puppet manifests |
 | `/api/containers` | `GET` | Inventory of all containers and current state |
 | `/api/stats` | `GET` | Live resource telemetry snapshot |
+| `/api/containers/deploy` | `POST` | Launch a new container workload with image, ports, and env |
+| `/api/containers/:id/exec` | `POST` | Execute a shell command inside a running container |
 | `/api/containers/:id/logs` | `GET` | Recent stdout/stderr container logs |
 | `/api/containers/:id/inspect` | `GET` | Full container JSON configuration |
 | `/api/containers/:id/start` | `POST` | Start a container (with network auto-repair) |
 | `/api/containers/:id/stop` | `POST` | Stop a container |
 | `/api/containers/:id/restart` | `POST` | Restart a container |
+| `/api/containers/:id/delete` | `POST` | Permanently delete / remove a container |
 
 ## Project Structure
 
@@ -107,5 +114,6 @@ Open [http://localhost:8080](http://localhost:8080) in your web browser.
 ├── main.tf                   # Terraform Docker resource definitions
 ├── variables.tf              # Terraform input variables
 ├── outputs.tf                # Terraform output variables
+├── PRESENTATION_GUIDE.md     # Comprehensive project presentation & defense guide
 └── README.md
 ```

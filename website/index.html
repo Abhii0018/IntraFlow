@@ -922,6 +922,7 @@
             <a href="#overview" class="nav-link active" data-nav="overview"><i data-lucide="layout-grid"></i><span>Overview</span></a>
             <a href="#containers" class="nav-link" data-nav="containers"><i data-lucide="boxes"></i><span>Containers</span></a>
             <a href="#monitoring" class="nav-link" data-nav="monitoring"><i data-lucide="activity"></i><span>Live Metrics</span></a>
+            <a href="#storage" class="nav-link" data-nav="storage"><i data-lucide="hard-drive"></i><span>Disk Reclaim</span></a>
             <a href="#topology" class="nav-link" data-nav="topology"><i data-lucide="network"></i><span>Topology</span></a>
             <a href="#activity" class="nav-link" data-nav="activity"><i data-lucide="list-tree"></i><span>Event Logs</span></a>
             <a href="#system" class="nav-link" data-nav="system"><i data-lucide="cpu"></i><span>Host &amp; Daemon</span></a>
@@ -968,6 +969,14 @@
                 <button class="btn" id="btnManualRefresh" title="Refresh metrics">
                     <i data-lucide="refresh-cw" id="refreshIcon"></i>
                     <span>Refresh</span>
+                </button>
+                <button class="btn btn-primary" onclick="openDeployModal()" title="Launch new container workload">
+                    <i data-lucide="plus-circle"></i>
+                    <span>Deploy Workload</span>
+                </button>
+                <button class="btn" onclick="exportAuditReport()" title="Export JSON audit report">
+                    <i data-lucide="download"></i>
+                    <span>Export Audit</span>
                 </button>
                 <div class="system-status-pill">
                     <span id="topStatusDot" class="dot"></span>
@@ -1225,6 +1234,27 @@
             </article>
         </section>
 
+        <!-- Storage Analytics & Garbage Collection Panel -->
+        <section class="panel" id="storage" style="margin-bottom: 24px;">
+            <div class="panel-header">
+                <div>
+                    <h2>Docker Storage &amp; Disk Reclaim</h2>
+                    <p>Real-time disk footprint across images, containers, volumes, and build cache</p>
+                </div>
+                <button class="btn btn-danger" id="btnPruneStorage" onclick="pruneDockerStorage()" style="height:32px;font-size:11px;">
+                    <i data-lucide="trash-2"></i>
+                    <span>Clean &amp; Prune Storage</span>
+                </button>
+            </div>
+            <div id="storageCardsGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px;">
+                <div class="metric-row"><span>Image Storage</span><strong id="storageImages">—</strong></div>
+                <div class="metric-row"><span>Containers Disk</span><strong id="storageContainers">—</strong></div>
+                <div class="metric-row"><span>Volume Data</span><strong id="storageVolumes">—</strong></div>
+                <div class="metric-row"><span>Build Cache</span><strong id="storageCache">—</strong></div>
+                <div class="metric-row"><span>Reclaimable Disk</span><strong id="storageReclaimable" style="color:var(--accent-green)">—</strong></div>
+            </div>
+        </section>
+
         <!-- System & Daemon Information -->
         <section class="panel" id="system" style="margin-bottom: 24px;">
             <div class="panel-header">
@@ -1284,6 +1314,88 @@
         <div class="modal-footer">
             <button class="btn" id="btnCopyInspect"><i data-lucide="copy"></i> Copy JSON</button>
             <button class="btn btn-primary" onclick="closeModal('inspectModal')">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Deploy Workload -->
+<div class="modal-overlay" id="deployModal">
+    <div class="modal-window" style="max-width: 600px;">
+        <div class="modal-header">
+            <h3><i data-lucide="rocket" style="color:var(--accent-blue)"></i> <span>Deploy Container Workload</span></h3>
+            <button class="btn btn-icon" onclick="closeModal('deployModal')" aria-label="Close modal"><i data-lucide="x"></i></button>
+        </div>
+        <div class="modal-body">
+            <div style="margin-bottom: 16px;">
+                <label style="font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 6px;">Quick Presets (Click to Auto-fill):</label>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button type="button" class="btn" style="height: 28px; font-size: 11px;" onclick="loadDeployPreset('redis')">Redis Cache</button>
+                    <button type="button" class="btn" style="height: 28px; font-size: 11px;" onclick="loadDeployPreset('nginx')">Nginx Web</button>
+                    <button type="button" class="btn" style="height: 28px; font-size: 11px;" onclick="loadDeployPreset('alpine')">Alpine Sandbox</button>
+                    <button type="button" class="btn" style="height: 28px; font-size: 11px;" onclick="loadDeployPreset('postgres')">PostgreSQL DB</button>
+                </div>
+            </div>
+            <form id="deployForm" onsubmit="handleDeploySubmit(event)" style="display: grid; gap: 12px;">
+                <div>
+                    <label style="font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 4px;">Docker Image *</label>
+                    <input type="text" id="deployImage" class="search-input" style="width:100%" placeholder="e.g. redis:alpine, nginx:alpine" required>
+                </div>
+                <div>
+                    <label style="font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 4px;">Container Name (Optional)</label>
+                    <input type="text" id="deployName" class="search-input" style="width:100%" placeholder="e.g. redis-cache-01">
+                </div>
+                <div>
+                    <label style="font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 4px;">Port Mapping (Host:Container)</label>
+                    <input type="text" id="deployPort" class="search-input" style="width:100%" placeholder="e.g. 6379:6379 or 8085:80">
+                </div>
+                <div>
+                    <label style="font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 4px;">Environment Variables (comma-separated)</label>
+                    <input type="text" id="deployEnv" class="search-input" style="width:100%" placeholder="e.g. POSTGRES_PASSWORD=secret,NODE_ENV=dev">
+                </div>
+                <div>
+                    <label style="font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 4px;">Restart Policy</label>
+                    <select id="deployRestart" class="select-filter" style="width:100%">
+                        <option value="unless-stopped">Unless Stopped</option>
+                        <option value="always">Always</option>
+                        <option value="no">Never (No)</option>
+                    </select>
+                </div>
+                <div class="modal-footer" style="padding: 12px 0 0; margin-top: 8px;">
+                    <button type="button" class="btn" onclick="closeModal('deployModal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="btnSubmitDeploy">
+                        <i data-lucide="play"></i> <span>Launch Container</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Container Console Exec -->
+<div class="modal-overlay" id="execModal">
+    <div class="modal-window">
+        <div class="modal-header">
+            <h3><i data-lucide="terminal" style="color:var(--accent-purple)"></i> <span id="execModalTitle">Container Shell Exec</span></h3>
+            <button class="btn btn-icon" onclick="closeModal('execModal')" aria-label="Close modal"><i data-lucide="x"></i></button>
+        </div>
+        <div class="modal-body">
+            <div style="margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                <span style="font-size: 11px; color: var(--text-muted);">Quick Commands:</span>
+                <button type="button" class="btn" style="height:26px;font-size:10px" onclick="runExecQuick('cat /etc/os-release')">OS Info</button>
+                <button type="button" class="btn" style="height:26px;font-size:10px" onclick="runExecQuick('env')">Environment</button>
+                <button type="button" class="btn" style="height:26px;font-size:10px" onclick="runExecQuick('df -h')">Disk Free</button>
+                <button type="button" class="btn" style="height:26px;font-size:10px" onclick="runExecQuick('ps aux || ps -ef')">Processes</button>
+                <button type="button" class="btn" style="height:26px;font-size:10px" onclick="runExecQuick('ls -la /')">Root Dir</button>
+            </div>
+            <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+                <input type="text" id="execCommandInput" class="search-input" style="flex:1" placeholder="Type command (e.g. ls -la, env, df -h)..." onkeydown="if(event.key==='Enter') executeCustomCommand()">
+                <button type="button" class="btn btn-primary" onclick="executeCustomCommand()" id="btnRunExec"><i data-lucide="play"></i> Run</button>
+            </div>
+            <div class="terminal-box" id="execOutputTerminal">Run a command above to see output...</div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" onclick="copyText($('execOutputTerminal').textContent, 'Terminal output copied')"><i data-lucide="copy"></i> Copy Output</button>
+            <button class="btn btn-primary" onclick="closeModal('execModal')">Done</button>
         </div>
     </div>
 </div>
@@ -1667,8 +1779,10 @@
                                 : `<button class="btn-action btn-act-start" onclick="containerAction('${rawId}', 'start')" title="Start Container"><i data-lucide="play"></i></button>`
                             }
                             <button class="btn-action btn-act-restart" onclick="containerAction('${rawId}', 'restart')" title="Restart Container"><i data-lucide="rotate-cw"></i></button>
-                            <button class="btn-action" onclick="openLogsModal('${rawId}', '${escapeHtml(cleanName)}')" title="View Logs"><i data-lucide="terminal"></i></button>
+                            <button class="btn-action" onclick="openExecModal('${rawId}', '${escapeHtml(cleanName)}')" title="Shell Exec Console"><i data-lucide="terminal"></i></button>
+                            <button class="btn-action" onclick="openLogsModal('${rawId}', '${escapeHtml(cleanName)}')" title="View Logs"><i data-lucide="file-text"></i></button>
                             <button class="btn-action" onclick="openInspectModal('${rawId}', '${escapeHtml(cleanName)}')" title="Inspect Specs"><i data-lucide="info"></i></button>
+                            <button class="btn-action btn-act-stop" onclick="deleteContainer('${rawId}', '${escapeHtml(cleanName)}')" title="Delete Container"><i data-lucide="trash-2"></i></button>
                         </div>
                     </td>
                 </tr>
@@ -1804,11 +1918,12 @@
         if (refreshIcon) refreshIcon.classList.add("spin");
 
         try {
-            const [health, containers, stats, sysInfo] = await Promise.all([
+            const [health, containers, stats, sysInfo, diskData] = await Promise.all([
                 fetchEndpoint("health", "/health"),
                 fetchEndpoint("containers", "/containers"),
                 fetchEndpoint("stats", "/stats"),
-                fetchEndpoint("sysInfo", "/system/info")
+                fetchEndpoint("sysInfo", "/system/info"),
+                fetchEndpoint("diskUsage", "/system/disk-usage")
             ]);
 
             if (containers && Array.isArray(containers)) {
@@ -1828,12 +1943,205 @@
                 setText("hostCpus", `${sysInfo.cpus || "—"} cores`);
                 setText("daemonVerBadge", `ENGINE ${sysInfo.serverVersion || ''}`);
             }
+            if (diskData && Array.isArray(diskData)) {
+                renderDiskUsage(diskData);
+            }
 
             updateConnectionState();
             renderMetrics();
             renderTable();
         } finally {
             if (refreshIcon) refreshIcon.classList.remove("spin");
+        }
+    }
+
+    // Render Docker Storage breakdown
+    function renderDiskUsage(diskData) {
+        const images = diskData.find(d => d.Type === "Images");
+        const containers = diskData.find(d => d.Type === "Containers");
+        const volumes = diskData.find(d => d.Type === "Local Volumes");
+        const cache = diskData.find(d => d.Type === "Build Cache");
+
+        if (images) setText("storageImages", `${images.Size} (${images.TotalCount} items)`);
+        if (containers) setText("storageContainers", `${containers.Size} (${containers.TotalCount} total)`);
+        if (volumes) setText("storageVolumes", `${volumes.Size} (${volumes.TotalCount} vols)`);
+        if (cache) setText("storageCache", `${cache.Size} (${cache.TotalCount} layers)`);
+        if (cache && cache.Reclaimable) {
+            setText("storageReclaimable", cache.Reclaimable);
+        }
+    }
+
+    // Storage Garbage Collector / Prune Action
+    async function pruneDockerStorage() {
+        if (!confirm("Are you sure you want to prune unused Docker storage? This safely deletes stopped containers, dangling images, and build cache.")) {
+            return;
+        }
+        showToast("Pruning Docker storage...", "info");
+        logActivity("Storage Prune", "Triggered docker system prune");
+        try {
+            const res = await fetch(`${API_BASE}/system/prune`, { method: "POST" });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Failed to prune storage");
+            showToast(data.message || "Storage prune complete!", "success");
+            logActivity("Storage Pruned", data.message || "Disk space reclaimed", "success");
+            loadDashboard();
+        } catch (err) {
+            showToast(`Prune failed: ${err.message}`, "error");
+            logActivity("Prune Failed", err.message, "error");
+        }
+    }
+
+    // Delete Container
+    async function deleteContainer(id, name) {
+        if (!confirm(`Are you sure you want to permanently delete container ${name || id}?`)) {
+            return;
+        }
+        showToast(`Deleting container ${name || id}...`, "info");
+        logActivity("Container Delete", `Removing container ${id}`);
+        try {
+            const res = await fetch(`${API_BASE}/containers/${encodeURIComponent(id)}/delete`, { method: "POST" });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Failed to delete container");
+            showToast(data.message || `Container ${id} deleted!`, "success");
+            logActivity("Container Deleted", `Container ${id} removed`, "success");
+            setTimeout(loadDashboard, 800);
+        } catch (err) {
+            showToast(`Delete failed: ${err.message}`, "error");
+            logActivity("Delete Failed", err.message, "error");
+        }
+    }
+
+    // Export Infrastructure Audit Report
+    function exportAuditReport() {
+        const report = {
+            title: "IntraFlow Infrastructure Audit Report",
+            exportedAt: new Date().toISOString(),
+            hostSystem: state.systemInfo,
+            summary: {
+                totalContainers: state.containers.length,
+                runningContainers: state.containers.filter(isContainerRunning).length,
+                stoppedContainers: state.containers.filter(c => !isContainerRunning(c)).length,
+            },
+            telemetrySnapshot: state.stats,
+            inventory: state.containers.map(c => ({
+                id: c.ID,
+                name: c.Names,
+                image: c.Image,
+                status: c.Status,
+                state: c.State,
+                ports: c.Ports,
+                metrics: findStatFor(c)
+            }))
+        };
+        const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `intraflow-audit-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast("Infrastructure Audit JSON exported!", "success");
+        logActivity("Audit Report Exported", "Generated diagnostic JSON report");
+    }
+
+    // Modal Control: Deploy Workload
+    function openDeployModal() {
+        $("deployModal").classList.add("active");
+        lucide.createIcons();
+    }
+
+    function loadDeployPreset(type) {
+        const presets = {
+            redis: { name: "redis-cache", image: "redis:alpine", port: "6379:6379", env: "" },
+            nginx: { name: "nginx-proxy", image: "nginx:alpine", port: "8085:80", env: "" },
+            alpine: { name: "alpine-sandbox", image: "alpine:latest", port: "", env: "" },
+            postgres: { name: "postgres-db", image: "postgres:alpine", port: "5432:5432", env: "POSTGRES_PASSWORD=intraflow_secret" }
+        };
+        const p = presets[type];
+        if (p) {
+            $("deployName").value = p.name;
+            $("deployImage").value = p.image;
+            $("deployPort").value = p.port;
+            $("deployEnv").value = p.env;
+            showToast(`Loaded preset for ${type}`, "info");
+        }
+    }
+
+    async function handleDeploySubmit(e) {
+        e.preventDefault();
+        const name = $("deployName").value.trim();
+        const image = $("deployImage").value.trim();
+        const port = $("deployPort").value.trim();
+        const env = $("deployEnv").value.trim();
+        const restart = $("deployRestart").value;
+
+        const btn = $("btnSubmitDeploy");
+        btn.disabled = true;
+        showToast(`Deploying ${image}...`, "info");
+        logActivity("Workload Deploy", `Deploying image ${image} as ${name || 'unnamed'}`);
+
+        try {
+            const res = await fetch(`${API_BASE}/containers/deploy`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name, image, port, env, restart })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Deployment failed");
+            showToast(data.message || "Container deployed successfully!", "success");
+            logActivity("Workload Deployed", `Container ${name || data.containerId} running`, "success");
+            closeModal("deployModal");
+            $("deployForm").reset();
+            setTimeout(loadDashboard, 1000);
+        } catch (err) {
+            showToast(`Deploy Error: ${err.message}`, "error");
+            logActivity("Deploy Failed", err.message, "error");
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    // Modal Control: Shell Exec Console
+    let currentExecContainerId = null;
+
+    function openExecModal(id, name) {
+        currentExecContainerId = id;
+        setText("execModalTitle", `Shell Exec: ${name || id}`);
+        $("execCommandInput").value = "";
+        $("execOutputTerminal").textContent = "Type a shell command above or click one of the quick diagnostic buttons...";
+        $("execModal").classList.add("active");
+        lucide.createIcons();
+    }
+
+    async function runExecQuick(cmd) {
+        $("execCommandInput").value = cmd;
+        await executeCustomCommand();
+    }
+
+    async function executeCustomCommand() {
+        if (!currentExecContainerId) return;
+        const cmd = $("execCommandInput").value.trim();
+        if (!cmd) return;
+
+        const term = $("execOutputTerminal");
+        term.textContent = `Running: ${cmd}...\n`;
+        const btn = $("btnRunExec");
+        btn.disabled = true;
+
+        try {
+            const res = await fetch(`${API_BASE}/containers/${encodeURIComponent(currentExecContainerId)}/exec`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ command: cmd })
+            });
+            const data = await res.json();
+            term.textContent = `$ ${cmd}\n\n${data.output || '(No output returned)'}`;
+        } catch (err) {
+            term.textContent = `Execution failed: ${err.message}`;
+        } finally {
+            btn.disabled = false;
         }
     }
 

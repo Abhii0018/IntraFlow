@@ -9,155 +9,120 @@
 ## 1. Executive Summary & The Elevator Pitch
 
 ### 30-Second Elevator Pitch
-> *"IntraFlow is a complete, enterprise-patterned DevOps platform integrating **Configuration Management (Ansible & Puppet)** and **Infrastructure as Code (Terraform)** with **real-time runtime observability and container orchestration**. It automates host prerequisite preparation via Ansible, provisions high-performance web tiers via Terraform, streams live Docker health, CPU, memory, and network telemetry via an Express REST API, and provides interactive container controls with built-in network self-healing—all within a modern, zero-dependency dashboard."*
-
-### The Problem It Solves
-1. **Host-to-App Automation Disconnect:** Production systems require multi-phase deployment: first configuring OS packages and permissions (Ansible/Puppet), then provisioning containerized infrastructure (Terraform), and finally monitoring live states. IntraFlow combines all three tiers.
-2. **The CLI Complexity Gap:** Operating multi-container Docker environments requires fragmented commands (`docker ps`, `docker stats`, `docker logs`, `docker inspect`). IntraFlow unifies them into a real-time visual interface.
-3. **Stale Overlay Networks & Container Boot Failures:** Legacy containers frequently crash on boot when attached to dead Swarm or Compose overlay networks. IntraFlow incorporates **automated network remediation** to rescue orphaned containers without manual intervention.
+> *"IntraFlow is an end-to-end DevOps infrastructure management, workload orchestration, and real-time observability platform. It integrates **Configuration Management (Ansible & Puppet)** and **Infrastructure as Code (Terraform)** with **active container orchestration**. Beyond passive monitoring, IntraFlow equips engineers to **deploy new workloads via a visual wizard**, **execute live shell commands inside running containers**, **reclaim gigabytes of wasted Docker storage with one click**, and **auto-heal broken network links**—delivering a comprehensive, production-grade DevOps control plane."*
 
 ---
 
-## 2. System Architecture & End-to-End DevOps Pipeline
+## 2. Full Feature Catalog
+
+| Feature | Category | What It Does | Why It Matters |
+| :--- | :--- | :--- | :--- |
+| **1. Workload Deployment Wizard** | Orchestration | Visual modal to deploy new containers with auto-fill presets (Redis, Nginx, PostgreSQL, Alpine) or custom images, ports, and environment variables. | Eliminates the need to jump to CLI to spin up new microservice containers. |
+| **2. In-Browser Shell Exec** | Diagnostics | Run arbitrary commands (`cat /etc/os-release`, `env`, `df -h`, `ps aux`, `ls -la`) inside running containers with instant terminal output. | Instant debugging without requiring SSH keys or opening local terminal tabs. |
+| **3. Docker Storage Reclaim Engine** | Storage / Ops | Live breakdown of disk usage across Images, Containers, Local Volumes, and Build Cache with 1-click `docker system prune`. | Solves one of the biggest real-world Docker pain points: hidden disk space exhaustion. |
+| **4. Network Self-Healing Engine** | Reliability | Automatically catches `network not found` errors, disconnects dead Swarm overlay networks, attaches `bridge`, and boots the container. | Recovers orphaned containers without administrative intervention. |
+| **5. Infrastructure Audit Exporter** | Compliance | Exports a complete JSON report of host specs, container states, ports, and telemetry with timestamp metadata. | Essential for incident post-mortems, security reviews, and configuration compliance. |
+| **6. Live Telemetry & Gauges** | Observability | Circular SVG progress rings and historical sparkline curves for CPU and RAM, plus Network I/O, Block I/O, and PID metrics. | Real-time saturation detection and performance trend tracking. |
+| **7. Real-Time Terminal Logs** | Logging | Timestamped stdout/stderr log viewer with auto-scroll and 1-click clipboard copy. | Sub-second visibility into container application logs. |
+| **8. Multi-Stage DevOps Automation** | Automation | Ansible playbooks (`ansible/playbook.yml`) and Puppet manifests (`puppet/manifests/site.pp`) for host preparation and verification. | Industry-standard separation of Configuration Management from Infrastructure Provisioning. |
+| **9. Declarative Web Tier (Terraform)** | IaC | Declarative Nginx web server deployment mounting local dashboard assets. | Reproducible, version-controlled infrastructure provisioning. |
+
+---
+
+## 3. End-to-End Architecture & Data Flow
 
 ```mermaid
 flowchart TD
-    subgraph Phase1["1. Configuration Management Tier (Ansible / Puppet)"]
-        AnsiblePlaybook["Ansible Playbook\n(ansible/playbook.yml)"]
-        PuppetManifest["Puppet Manifest\n(puppet/manifests/site.pp)"]
-        Inventory["Inventory Management\n(ansible/inventory.ini)"]
+    subgraph Automation_Tier["1. Configuration Management Tier (Ansible / Puppet)"]
+        Ansible["Ansible Playbook\n(ansible/playbook.yml)"]
+        Puppet["Puppet Manifest\n(puppet/manifests/site.pp)"]
     end
 
-    subgraph Phase2["2. Infrastructure as Code Tier (Terraform)"]
-        TF["Terraform HCL Declarations\n(main.tf / variables.tf / outputs.tf)"]
-        TFState["State Management\n(terraform.tfstate)"]
+    subgraph IaC_Tier["2. Infrastructure as Code Tier (Terraform)"]
+        TF["Terraform Engine\n(main.tf / variables.tf / outputs.tf)"]
     end
 
-    subgraph Phase3["3. Container Runtime Tier (Docker Engine)"]
+    subgraph Host_Runtime["3. Container Runtime Tier (Docker Engine)"]
         Daemon["Docker Engine Daemon\n(/var/run/docker.sock)"]
-        NginxContainer["Nginx Container\n(smart-infrastructure-server:8080)"]
-        Workloads["Application Workloads\n(Databases, Microservices, Apps)"]
-        StaticFiles["Local website/ Directory\n(Mounted as /usr/share/nginx/html)"]
+        Nginx["Nginx Web Container\n(Port 8080)"]
+        Workloads["Application Containers\n(Redis, DBs, Apps)"]
     end
 
-    subgraph Phase4["4. Telemetry & Middleware Tier (Express API)"]
-        Express["Node.js Express API\n(Port 3000)"]
+    subgraph Middleware_Tier["4. Telemetry & Orchestration Engine (Express API)"]
+        API["Express REST API (Port 3000)"]
+        DeployEngine["Deploy Engine\n(POST /containers/deploy)"]
+        ExecEngine["Exec Engine\n(POST /containers/:id/exec)"]
+        PruneEngine["Storage Engine\n(POST /system/prune)"]
         SelfHealing["Auto-Repair Engine\n(Stale Network Detection)"]
     end
 
-    subgraph Phase5["5. Observability Client (Web Dashboard)"]
-        Browser["User Browser\n(http://localhost:8080)"]
+    subgraph Client_Tier["5. Observability Client (Web Dashboard)"]
+        UI["Modern SPA Dashboard\n(http://localhost:8080)"]
     end
 
-    Inventory --> AnsiblePlaybook
-    AnsiblePlaybook -->|Prepares Host, Installs Dependencies & Triggers| TF
-    PuppetManifest -.->|Enforces Desired OS State & Packages| Daemon
-    TF -->|Provisions via kreuzwerker Provider| Daemon
-    Daemon -->|Runs & Binds Port 8080| NginxContainer
-    StaticFiles -.->|Bind Mount :ro| NginxContainer
-    Browser -->|HTTP GET :8080| NginxContainer
-    NginxContainer -->|Serves Modern SPA| Browser
-    Browser -->|Real-Time Polling :3000| Express
-    Express -->|docker ps / stats / logs / inspect| Daemon
-    Daemon -->|network not found error| SelfHealing
-    SelfHealing -->|auto-disconnects & attaches bridge| Daemon
+    Ansible -->|Audits & Triggers| TF
+    Puppet -.->|Declares State| Daemon
+    TF -->|Provisions Nginx| Daemon
+    Daemon -->|Runs| Nginx
+    Nginx -->|Serves Web Assets| UI
+    UI -->|Real-Time Polling & Controls| API
+    API --> DeployEngine & ExecEngine & PruneEngine & SelfHealing
+    DeployEngine & ExecEngine & PruneEngine & SelfHealing --> Daemon
 ```
 
 ---
 
-## 3. Deep-Dive: Tools Used & Their Specific Role in IntraFlow
-
-### 1. Ansible (Configuration Management & Orchestration)
-* **What it is:** An agentless, open-source automation engine utilizing declarative YAML playbooks to configure systems, deploy software, and orchestrate advanced workflows over SSH or local connections.
-* **Why it is used here:** Ansible automates the pre-flight host configuration. Before infrastructure can be provisioned, the host must have verified Docker binaries, running daemon services, Node.js packages, and initialized directories.
-* **Working in IntraFlow:**
-  - **`ansible/playbook.yml`**: Executes a 5-stage automated pipeline:
-    1. *Host Audit*: Detects OS, architecture, and verifies required binaries (`docker`, `terraform`, `node`, `npm`).
-    2. *Docker Engine Verification*: Validates daemon communication via `docker info`.
-    3. *Backend Dependencies*: Automatically triggers `npm install` in `backend/` and validates script syntax.
-    4. *Terraform Orchestration*: Executes `terraform init` and `terraform apply -auto-approve`, capturing JSON outputs.
-    5. *End-to-End Health Verification*: Executes automated HTTP health checks on `http://localhost:8080` to confirm full stack readiness.
-  - **`ansible/inventory.ini`**: Parameterizes targets for `localhost` and remote deployment nodes.
-
-### 2. Puppet (Declarative Configuration Management)
-* **What it is:** An enterprise configuration management platform using a declarative Ruby-like Domain Specific Language (DSL) to enforce desired system state and prevent configuration drift.
-* **Why it is used here:** Provides formal system-level state declarations (`manifests/site.pp`) for packaging, directory permissions, and service enforcement.
-* **Working in IntraFlow:**
-  - **`puppet/manifests/site.pp`**: Declares package states (`curl`, `git`, `docker`), service states (`service { 'docker': ensure => running }`), deployment directory ownership (`/opt/intraflow`), and automated deployment exec triggers.
-  - **`puppet/Puppetfile`**: Manages external Forge modules (`puppetlabs-docker`, `puppetlabs-nodejs`).
-
-### 3. Terraform (Infrastructure as Code - IaC)
-* **What it is:** The premier declarative IaC platform that manages the lifecycle of cloud and container resources using state files.
-* **Why it is used here:** Codifies the web server tier into repeatable, trackable code rather than manual, error-prone `docker run` commands.
-* **Working in IntraFlow:**
-  - **`provider "docker"` (`kreuzwerker/docker ~> 3.0`)**: Talks directly to the Docker daemon.
-  - **`docker_image.nginx` & `docker_container.webserver`**: Provisions the Nginx container, binds host port `8080`, and mounts the frontend assets.
-  - **`variables.tf` & `outputs.tf`**: Parameterizes container names and ports, outputting `container_id` and `dashboard_url`.
-
-### 4. Docker & Docker Engine
-* **What it is:** Container runtime leveraging Linux kernel namespaces (isolation) and cgroups (resource limits).
-* **Working in IntraFlow:** Hosts the isolated Nginx container and streams kernel-level metrics (`CPUPerc`, `MemUsage`, `NetIO`, `BlockIO`, `PIDs`) via `docker stats --no-stream`.
-
-### 5. Nginx
-* **What it is:** High-performance, low-memory HTTP web server.
-* **Working in IntraFlow:** Runs inside the container provisioned by Terraform on port `8080`, serving the Single Page Application dashboard with instant sub-millisecond static file delivery.
-
-### 6. Node.js & Express.js
-* **What it is:** Event-driven asynchronous JavaScript runtime and REST API framework.
-* **Working in IntraFlow:** Bridges the web browser to the Docker daemon via safe `child_process.execFile` calls, converts raw terminal outputs into JSON endpoints, handles CORS, and implements **auto-repair for broken networks**.
-
----
-
-## 4. Key Real-World Use Cases
-
-| Use Case | Real-World Scenario | IntraFlow Implementation |
-| :--- | :--- | :--- |
-| **1. Zero-Touch Environment Bootstrap** | Spinning up a new DevOps staging node from scratch. | Running `ansible-playbook ansible/playbook.yml` verifies tools, installs packages, applies Terraform, and boots the entire stack in one command. |
-| **2. Immutable Infrastructure Enforcement** | Preventing unauthorized manual configuration changes on production servers. | **Puppet Manifests** declare the exact directory structure, permissions, and Docker service state. |
-| **3. Live Workload Telemetry** | Detecting memory leaks or CPU spikes across Docker services. | The dashboard renders dynamic circular SVG gauges, streaming network throughput, and historical sparklines. |
-| **4. Incident Triage & Live Logs** | Diagnosing why a microservice is failing without SSH access. | Built-in **Terminal Logs Modal** streams timestamped stdout/stderr directly in the browser with 1-click clipboard copy. |
-| **5. Automated Self-Healing** | Containers fail to start due to deleted Docker Swarm overlay networks (`ingress`). | The Express backend detects the network error, detaches the stale network, attaches the `bridge` network, and boots the container. |
-
----
-
-## 5. Live Presentation Walkthrough Script (Step-by-Step)
+## 4. Live Presentation Walkthrough Script (Recommended Flow)
 
 Follow this structured order when presenting to evaluators:
 
-### Step 1: Configuration Management (Ansible & Puppet)
-1. Open [ansible/playbook.yml](file:///Users/abhishekkumar/Desktop/IntraFlow/IntraFlow/ansible/playbook.yml) and [puppet/manifests/site.pp](file:///Users/abhishekkumar/Desktop/IntraFlow/IntraFlow/puppet/manifests/site.pp).
-2. **What to say:** *"We structured IntraFlow around an enterprise DevOps pipeline. It begins with Configuration Management: our Ansible playbook automates host auditing, verifies Docker Engine and Node.js dependencies, and initiates infrastructure deployment. For declarative state enforcement, we also maintain Puppet manifests."*
+### Step 1: The DevOps Automation Pipeline (Ansible & Terraform)
+1. Open [ansible/playbook.yml](file:///Users/abhishekkumar/Desktop/IntraFlow/IntraFlow/ansible/playbook.yml) and [main.tf](file:///Users/abhishekkumar/Desktop/IntraFlow/IntraFlow/main.tf).
+2. **What to say:** *"We structured IntraFlow around an enterprise DevOps pipeline. It begins with **Configuration Management** using Ansible to audit host prerequisites, verify Docker daemon communication, and install backend dependencies. Next, **Terraform** declaratively provisions our Nginx web server container."*
 
-### Step 2: Infrastructure as Code (Terraform)
-1. Open [main.tf](file:///Users/abhishekkumar/Desktop/IntraFlow/IntraFlow/main.tf), [variables.tf](file:///Users/abhishekkumar/Desktop/IntraFlow/IntraFlow/variables.tf), and [outputs.tf](file:///Users/abhishekkumar/Desktop/IntraFlow/IntraFlow/outputs.tf).
-2. **What to say:** *"Once the host is prepared, Terraform declaratively provisions our Nginx web server container, binds port 8080, and mounts the dashboard assets. Running `terraform output` gives us verified outputs like the container ID and dashboard URL."*
-
-### Step 3: The Live Dashboard & Telemetry
+### Step 2: The Dashboard & Live Telemetry
 1. Open [http://localhost:8080](http://localhost:8080).
-2. Point out the **Infrastructure Topology** diagram showing:
-   `Ansible -> Terraform -> Docker Engine -> Nginx -> Express API`.
-   Click the **Ansible** node to demonstrate interactive topology inspection.
-3. Show live metrics: Total Containers (18), CPU %, Memory usage with live sparklines, Network I/O, and Active PIDs.
+2. Point out:
+   - Live KPI cards and historical sparklines.
+   - Circular SVG gauges for CPU and Memory.
+   - Host & Daemon Specs card showing Docker Engine `29.4.3`, 10 cores, and RAM.
+   - Interactive DevOps Pipeline Topology.
 
-### Step 4: Container Orchestration & The Self-Healing Demo
-1. Scroll to the **Container Management** table.
-2. Filter by `Stopped`. Find `webapp.3.ofljszdhpmmdslqj7763sdcra`.
-3. **What to say:** *"Here is our standout reliability feature. This container was orphaned from a dead Docker Swarm overlay network. Normally, starting it would crash with an unhandled network error. IntraFlow intercepts the failure, detaches the dead network, connects it to the host bridge network, and recovers the container live."*
-4. Click **Start (Play)**. Point out the success toast and the entry in the Operational Activity timeline.
-5. Click the terminal icon on `smart-infrastructure-server` to demonstrate live streaming container logs.
+### Step 3: Feature Demo 1 — One-Click Workload Deployment
+1. Click the blue **"+ Deploy Workload"** button in the topbar.
+2. Click the **"Redis Cache"** preset button (auto-fills `redis:alpine` and port `6379:6379`).
+3. Click **"Launch Container"**. Show the success toast: `Container redis-cache successfully deployed!`.
+4. Point out that the container appears immediately in the live table!
+
+### Step 4: Feature Demo 2 — In-Browser Container Shell Exec
+1. Find the newly deployed `redis-cache` container (or `smart-infrastructure-server`).
+2. Click the **Terminal (Shell Exec)** button on that row.
+3. Show the quick command chips. Click **"OS Info"** (`cat /etc/os-release`) or type `redis-cli ping` and click **Run**.
+4. Show the instant terminal output returned from inside the running container!
+
+### Step 5: Feature Demo 3 — Automated Network Self-Healing
+1. Filter the table by `Stopped`. Find `webapp.3.ofljszdhpmmdslqj7763sdcra`.
+2. **What to say:** *"This container was orphaned from a dead Docker Swarm overlay network. Normally, starting it crashes with an obscure network error. Watch how IntraFlow intercepts the error and heals the network link."*
+3. Click **Start (Play)**. Show the toast: `Container 32c6a473cbb2 started (repaired missing network: ingress)`.
+
+### Step 6: Feature Demo 4 — Docker Storage Analytics & Disk Pruning
+1. Scroll to the **"Docker Storage & Disk Reclaim"** section.
+2. Point out the live breakdown of Images, Containers, Volumes, and Build Cache.
+3. Click **"Clean & Prune Storage"**. Show the toast confirming reclaimed disk space.
+
+### Step 7: Feature Demo 5 — Infrastructure Audit Export
+1. Click the **"Export Audit"** button in the topbar.
+2. Open the downloaded `intraflow-audit-YYYY-MM-DD.json` to show evaluators the complete infrastructure diagnostic report.
 
 ---
 
-## 6. Viva & Q&A Defense Cheatsheet
+## 5. Viva & Defense Q&A Cheatsheet
 
-### Q1: "What is the difference between Ansible, Puppet, and Terraform in this project?"
-> **Answer:** *"Terraform is an **Infrastructure Provisioning (IaC)** tool designed to create, update, and destroy infrastructure resources (containers, networks, cloud VMs). In contrast, **Ansible and Puppet are Configuration Management (CM)** tools designed to configure the operating system, install packages, and ensure services are running. In IntraFlow, Ansible automates host preparation and orchestration, while Terraform provisions the actual container workloads."*
+### Q1: "How does the in-browser shell exec work without SSH?"
+> **Answer:** *"It uses the Docker Engine API's execution primitive (`docker exec <container_id> sh -c <command>`). The Express backend validates the container ID, executes the command directly in the container's isolated namespace, and streams stdout/stderr back to the client as JSON."*
 
-### Q2: "Why choose Ansible over Puppet (or vice versa)?"
-> **Answer:** *"Ansible is **agentless**—it communicates over standard SSH or local connection using YAML playbooks with zero runtime overhead on target nodes. Puppet is **agent-based and model-driven**, excelling at preventing configuration drift over long-term operations. IntraFlow includes both: Ansible for procedural deployment automation and Puppet for declarative system state enforcement."*
+### Q2: "How does the workload deployment wizard prevent port collisions?"
+> **Answer:** *"When a deployment request is received, the backend passes the port mapping to the Docker daemon. If a port collision occurs (e.g. attempting to bind to an allocated port), IntraFlow captures the exact Docker daemon error and displays it in a clean error toast rather than failing silently."*
 
-### Q3: "How does the backend collect container metrics without third-party agents?"
-> **Answer:** *"The Express backend calls `docker stats --no-stream --format '{{json .}}'`. This reads directly from Linux kernel control groups (cgroups) maintained by the Docker daemon, giving us instantaneous CPU %, RAM, Network I/O, and PID metrics without heavy third-party agent daemons like Datadog or Prometheus node-exporter."*
-
-### Q4: "How does IntraFlow guarantee safety when executing shell commands?"
-> **Answer:** *"We use Node.js `child_process.execFile` instead of `exec`. `execFile` executes the binary (`docker`) directly without spawning a shell interpreter (`/bin/sh`), preventing command injection. Furthermore, all container parameters are validated with an alphanumeric regex whitelist (`/^[a-zA-Z0-9_.-]+$/`)."*
+### Q3: "How does the disk reclaim feature work?"
+> **Answer:** *"It communicates with `docker system df` to calculate real-time disk usage across 4 subsystems (Images, Containers, Volumes, and Build Cache). When the operator triggers a prune, it executes `docker system prune -f`, removing stopped containers, dangling images, and build layers, recovering gigabytes of host storage."*

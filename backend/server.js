@@ -268,6 +268,127 @@ app.post("/api/containers/:id/restart", async (req, res) => {
     }
 });
 
+// Delete a container
+app.post("/api/containers/:id/delete", async (req, res) => {
+    const { id } = req.params;
+    if (!isValidId(id)) {
+        return res.status(400).json({ error: "Invalid container ID format" });
+    }
+
+    try {
+        await exec("docker", ["rm", "-f", id]);
+        res.json({ success: true, message: `Container ${id} deleted successfully` });
+    } catch (error) {
+        res.status(500).json({
+            error: extractDockerError(error)
+        });
+    }
+});
+
+// Deploy a new container
+app.post("/api/containers/deploy", async (req, res) => {
+    const { name, image, port, env, restart } = req.body;
+    if (!image || typeof image !== "string" || !/^[a-zA-Z0-9_\-./:]+$/.test(image.trim())) {
+        return res.status(400).json({ error: "Invalid Docker image name" });
+    }
+    if (name && !isValidId(name.trim())) {
+        return res.status(400).json({ error: "Invalid container name format" });
+    }
+
+    const args = ["run", "-d"];
+    if (name && name.trim()) args.push("--name", name.trim());
+    if (restart && ["always", "unless-stopped", "on-failure", "no"].includes(restart)) {
+        args.push("--restart", restart);
+    } else {
+        args.push("--restart", "unless-stopped");
+    }
+    if (port && typeof port === "string" && port.trim()) {
+        const cleanPort = port.trim();
+        if (/^(\d{1,5}:)?\d{1,5}(\/(tcp|udp))?$/.test(cleanPort)) {
+            args.push("-p", cleanPort);
+        } else {
+            return res.status(400).json({ error: "Invalid port mapping format (e.g. 8081:80)" });
+        }
+    }
+    if (env && typeof env === "string" && env.trim()) {
+        const envVars = env.split(",").map(e => e.trim()).filter(Boolean);
+        for (const ev of envVars) {
+            if (/^[a-zA-Z_][a-zA-Z0-9_]*=.*$/.test(ev)) {
+                args.push("-e", ev);
+            }
+        }
+    }
+    args.push(image.trim());
+
+    try {
+        const { stdout } = await exec("docker", args);
+        const containerId = stdout.trim().slice(0, 12);
+        res.json({
+            success: true,
+            message: `Container ${name || containerId} successfully deployed!`,
+            containerId
+        });
+    } catch (error) {
+        res.status(500).json({
+            error: extractDockerError(error),
+            details: error.message
+        });
+    }
+});
+
+// Execute command inside a container
+app.post("/api/containers/:id/exec", async (req, res) => {
+    const { id } = req.params;
+    const { command } = req.body;
+    if (!isValidId(id)) return res.status(400).json({ error: "Invalid container ID format" });
+    if (!command || typeof command !== "string" || !command.trim()) {
+        return res.status(400).json({ error: "Command cannot be empty" });
+    }
+
+    try {
+        const { stdout, stderr } = await exec("docker", ["exec", id, "sh", "-c", command.trim()]);
+        const output = (stdout || "") + (stderr ? "\n" + stderr : "");
+        res.json({ success: true, output: output.trim() || "(No output returned)" });
+    } catch (error) {
+        const cleanErr = error.stderr || error.stdout || error.message || "Execution error";
+        res.json({ success: false, output: cleanErr.trim() });
+    }
+});
+
+// Query Docker disk and storage usage
+app.get("/api/system/disk-usage", async (req, res) => {
+    try {
+        const { stdout } = await exec("docker", ["system", "df", "--format", "{{json .}}"]);
+        const items = stdout.trim() ? stdout.trim().split("\n").map(line => {
+            try { return JSON.parse(line); } catch (e) { return null; }
+        }).filter(Boolean) : [];
+        res.json(items);
+    } catch (error) {
+        res.status(500).json({
+            error: "Unable to query Docker disk usage",
+            details: error.message
+        });
+    }
+});
+
+// Reclaim disk space by pruning unused Docker resources
+app.post("/api/system/prune", async (req, res) => {
+    try {
+        const { stdout } = await exec("docker", ["system", "prune", "-f"]);
+        const lines = stdout.trim().split("\n");
+        const reclaimedLine = lines.find(l => l.toLowerCase().includes("reclaimed space")) || "Prune completed";
+        res.json({
+            success: true,
+            message: reclaimedLine,
+            output: stdout.trim()
+        });
+    } catch (error) {
+        res.status(500).json({
+            error: extractDockerError(error)
+        });
+    }
+});
+
 // Backend homepage / API index
 app.get("/", (req, res) => {
     res.send(`
