@@ -1,0 +1,14 @@
+---
+# IntraFlow Application Deployment Role
+- name: Install backend dependencies via npm
+  ansible.builtin.command:
+    cmd: npm install --production
+    chdir: "{{ project_root }}/backend"
+  register: npm_res
+  changed_when: false
+
+- name: Execute Terraform Plan for validation
+  ansible.builtin.command:
+    cmd: terraform plan
+    chdir: "{{ project_root }}"
+  changed_when: false

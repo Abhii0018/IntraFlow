@@ -1,0 +1,17 @@
+---
+# Docker Installation and Verification Role
+- name: Verify Docker CLI is executable
+  ansible.builtin.command:
+    cmd: docker --version
+  register: docker_ver
+  changed_when: false
+
+- name: Display Docker Engine version
+  ansible.builtin.debug:
+    msg: "Host Docker Version: {{ docker_ver.stdout }}"
+
+- name: Verify Docker default bridge network
+  ansible.builtin.command:
+    cmd: docker network inspect bridge
+  register: bridge_inspect
+  changed_when: false

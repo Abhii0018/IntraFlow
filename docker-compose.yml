@@ -1,0 +1,31 @@
+services:
+  # Backend Express API Service
+  backend:
+    build:
+      context: ./backend
+      dockerfile_inline: |
+        FROM node:20-alpine
+        WORKDIR /app
+        COPY package*.json ./
+        RUN npm install --production
+        COPY . .
+        EXPOSE 3000
+        CMD ["node", "server.js"]
+    container_name: intraflow-backend
+    ports:
+      - "3000:3000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+
+  # Nginx Frontend Dashboard Service
+  frontend:
+    image: nginx:latest
+    container_name: intraflow-frontend
+    ports:
+      - "8080:80"
+    volumes:
+      - ./website:/usr/share/nginx/html:ro
+    depends_on:
+      - backend
+    restart: unless-stopped

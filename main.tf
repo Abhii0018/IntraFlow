@@ -1,4 +1,3 @@
-
 terraform {
   required_providers {
     docker = {
@@ -16,12 +15,12 @@ resource "docker_image" "nginx" {
 }
 
 resource "docker_container" "webserver" {
-  name  = "smart-infrastructure-server"
+  name  = var.container_name
   image = docker_image.nginx.image_id
 
   ports {
     internal = 80
-    external = 8080
+    external = var.nginx_external_port
   }
 
   volumes {

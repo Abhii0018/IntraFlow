@@ -1,99 +1,111 @@
 # IntraFlow
 
-IntraFlow is a lightweight infrastructure dashboard for monitoring a Docker
-environment. It combines a Terraform-managed Nginx deployment, an Express API,
-and a responsive dashboard that reports container health, CPU usage, and memory
-consumption.
+IntraFlow is an infrastructure management and real-time observability platform for Docker environments. It integrates **Configuration Management (Ansible & Puppet)**, **Infrastructure as Code (Terraform)**, a containerized **Nginx** web tier, and an **Express.js API** engine to deliver sub-second container telemetry, workload orchestration, and automated network self-healing.
 
 ## Features
 
-- Live Docker container inventory and status
-- CPU and memory monitoring from Docker statistics
-- Search and filter controls for containers
-- Infrastructure architecture overview
-- Activity timeline for backend and Docker endpoint events
-- Responsive dashboard layout with sidebar navigation
-- Terraform configuration for the Nginx-hosted frontend
+- **Configuration Management**: Automated host preparation and multi-node orchestration via Ansible playbooks and Puppet manifests.
+- **Infrastructure as Code (IaC)**: Declarative Nginx web tier lifecycle management with Terraform.
+- **Live Telemetry & Workload Metrics**: Real-time CPU, RAM, Network I/O, Block I/O, and PID metrics straight from Docker cgroups.
+- **Container Lifecycle Controls**: Start, Stop, and Restart containers directly from a modern web dashboard.
+- **Automated Network Self-Healing**: Rescues orphaned containers stuck on missing overlay or Swarm networks.
+- **Integrated Terminal Logs**: Live stdout/stderr streaming with timestamps and 1-click clipboard copy.
+- **Full JSON Inspection**: Detailed container configuration and environment variable inspection.
 
-## Architecture
+## Architecture & DevOps Pipeline
 
 ```text
-Terraform -> Docker Engine -> Nginx -> website/index.html
-                              ^
-                              |
-                    Express API (backend/)
+[ Ansible / Puppet ]  --->  [ Terraform (IaC) ]  --->  [ Docker Engine Daemon ]
+(Config Management)          (Nginx Container)              (Container Workloads)
+                                    |                                 |
+                                    v                                 v
+                             Nginx (Port 8080) <------- Express API (Port 3000)
+                             Dashboard Web SPA          Live Telemetry & Controls
 ```
-
-The frontend calls the Express API at `http://localhost:3000/api`. The API
-reads the current container and resource data from the local Docker CLI.
 
 ## Prerequisites
 
-- Docker Engine
-- Terraform
-- Node.js 18 or newer
-- npm
+- Docker Engine & Docker Desktop
+- Terraform v1.0+
+- Node.js 18+ & npm
+- Ansible (optional, for automated host provisioning)
+- Puppet (optional, for declarative manifest enforcement)
 
 ## Getting Started
 
-### 1. Start the backend API
+### Option A: Automated Provisioning via Ansible (Recommended)
 
+Run the automated configuration playbook to verify host prerequisites, install backend dependencies, and apply Terraform infrastructure:
+
+```bash
+cd ansible
+ansible-playbook playbook.yml
+```
+
+### Option B: Manual Setup
+
+#### 1. Start the Backend Telemetry Engine
 ```bash
 cd backend
 npm install
-npm start
+node server.js
 ```
-
 The API listens on `http://localhost:3000`.
 
-### 2. Serve the dashboard
-
-The Terraform configuration runs Nginx on port `8080` and mounts the
-`website/` directory into the container:
-
+#### 2. Provision the Web Tier with Terraform
 ```bash
 terraform init
-terraform apply
+terraform apply -auto-approve
 ```
-
-Open [http://localhost:8080](http://localhost:8080) in a browser.
-
-### 3. Run without Terraform
-
-For frontend-only development, serve `website/` with any static file server,
-for example:
-
+View provisioned outputs:
 ```bash
-cd website
-python3 -m http.server 8080
+terraform output
 ```
 
-The backend must still be running on port `3000` for live data.
+#### 3. Access the Dashboard
+Open [http://localhost:8080](http://localhost:8080) in your web browser.
+
+## Configuration Management (Ansible & Puppet)
+
+- **Ansible Playbook**: `ansible/playbook.yml` — Multi-task automation covering host verification, Docker daemon health checks, backend npm configuration, and Terraform execution.
+- **Ansible Inventory**: `ansible/inventory.ini` — Defines local deployment targets and remote staging/production nodes.
+- **Puppet Manifest**: `puppet/manifests/site.pp` — Declarative resource state declaring package requirements (`curl`, `git`, `docker`), service states, file permissions, and directory structures.
 
 ## API Endpoints
 
-| Endpoint | Description |
-| --- | --- |
-| `GET /api/health` | Checks API availability |
-| `GET /api/containers` | Lists all Docker containers |
-| `GET /api/stats` | Returns a current Docker statistics snapshot |
+| Endpoint | Method | Description |
+| :--- | :--- | :--- |
+| `/api/health` | `GET` | API availability and uptime |
+| `/api/system/info` | `GET` | Docker host hardware specs & daemon versions |
+| `/api/system/config-management` | `GET` | Status of Ansible playbooks and Puppet manifests |
+| `/api/containers` | `GET` | Inventory of all containers and current state |
+| `/api/stats` | `GET` | Live resource telemetry snapshot |
+| `/api/containers/:id/logs` | `GET` | Recent stdout/stderr container logs |
+| `/api/containers/:id/inspect` | `GET` | Full container JSON configuration |
+| `/api/containers/:id/start` | `POST` | Start a container (with network auto-repair) |
+| `/api/containers/:id/stop` | `POST` | Stop a container |
+| `/api/containers/:id/restart` | `POST` | Restart a container |
 
 ## Project Structure
 
 ```text
 .
-├── backend/              # Express API and Docker integration
-├── website/              # Dashboard frontend
-├── docker-compose.yml    # Container orchestration configuration
-├── main.tf               # Terraform Docker resources
-├── outputs.tf            # Terraform outputs
-└── variables.tf          # Terraform variables
+├── ansible/                  # Ansible Playbooks, Inventory & Roles
+│   ├── ansible.cfg
+│   ├── inventory.ini
+│   ├── playbook.yml
+│   └── roles/
+├── puppet/                   # Puppet Manifests & Module Specifications
+│   ├── Puppetfile
+│   └── manifests/site.pp
+├── backend/                  # Node.js Express REST Middleware
+│   ├── package.json
+│   └── server.js
+├── website/                  # IntraFlow Single Page Application (SPA)
+│   └── index.html
+├── docker-compose.yml        # Docker Compose configuration fallback
+├── main.tf                   # Terraform Docker resource definitions
+├── variables.tf              # Terraform input variables
+├── outputs.tf                # Terraform output variables
+└── README.md
 ```
-
-## Notes
-
-- Terraform state files are intentionally ignored because they are local
-  runtime data and may contain environment-specific details.
-- The backend requires access to the Docker CLI and Docker daemon.
-- This project currently uses the local Docker environment as its source of
-  truth and does not infer historical metrics.
